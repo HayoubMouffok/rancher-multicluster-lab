@@ -23,8 +23,8 @@ helm upgrade --install rancher rancher-stable/rancher --kube-context k3d-rancher
 k -n cattle-system rollout status deploy/rancher --timeout=10m
 # Rancher doit répondre sur son URL publique (celle qu'utiliseront les clusters gérés).
 for i in $(seq 1 60); do
-  curl -skf "https://$HOST/ping" >/dev/null && { echo "Rancher répond sur https://$HOST"; break; }
-  [ "$i" -eq 60 ] && { echo "Rancher injoignable"; exit 1; }
+  curl -skf --resolve "$HOST:443:$(lb_ip)" "https://$HOST/ping" >/dev/null && { echo "Rancher répond sur https://$HOST"; break; }
+  [ "$i" -eq 60 ] && { echo "Rancher injoignable"; k -n cattle-system get pods,ingress -o wide; exit 1; }
   sleep 10
 done
 k patch settings.management.cattle.io server-url --type merge -p "{\"value\":\"https://$HOST\"}"

@@ -29,7 +29,7 @@ for c in "${MANAGED[@]}"; do
   done
   echo "$c -> $id"
   # Certificat auto-signé du lab : -k, comme la commande "insecure" proposée par Rancher.
-  curl -skf "$url" | kubectl --context "k3d-$c" apply -f -
+  curl -skf --resolve "$(rancher_host):443:$(lb_ip)" "$url" | kubectl --context "k3d-$c" apply -f -
   url=""
 done
 

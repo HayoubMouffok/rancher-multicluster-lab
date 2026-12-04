@@ -42,7 +42,7 @@ bash scripts/03-import.sh && bash scripts/04-fleet.sh
 ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
 ```
 
-Interface Rancher : `https://rancher.<IP du load balancer>.sslip.io` (affichée par `02-rancher.sh`).
+Interface Rancher : `https://k3d-rancher-serverlb` (ajouter ce nom avec l'IP du load balancer dans `/etc/hosts`).
 
 ## Limites
 
