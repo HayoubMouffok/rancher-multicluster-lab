@@ -19,11 +19,13 @@ tag=$(curl -s "https://hub.docker.com/v2/repositories/rancher/k3s/tags?name=v1.$
 echo "Rancher kubeVersion: ${kv:-?} -> image rancher/k3s:${tag}"
 echo "K3S_IMAGE=rancher/k3s:${tag}" >> "${GITHUB_ENV:-/dev/null}"
 
-create() { # nom agents
-  k3d cluster create "$1" --image "rancher/k3s:${tag}" --network "$NET" \
-    --servers 1 --agents "$2" --wait --timeout 600s
+create() { # nom agents [options k3d]
+  local name=$1 agents=$2; shift 2
+  k3d cluster create "$name" --image "rancher/k3s:${tag}" --network "$NET" \
+    --servers 1 --agents "$agents" --wait --timeout 600s "$@"
 }
-create rancher 1
+# Le load balancer du cluster rancher doit exposer le port 443 (ingress de Rancher).
+create rancher 1 -p "8443:443@loadbalancer"
 for c in "${MANAGED[@]}"; do create "$c" 2; done
 
 for c in rancher "${MANAGED[@]}"; do
