@@ -29,7 +29,14 @@ for c in "${MANAGED[@]}"; do
   done
   echo "$c -> $id"
   # Certificat auto-signé du lab : -k, comme la commande "insecure" proposée par Rancher.
-  curl -skf --resolve "$(rancher_host):443:$(lb_ip)" "$url" | kubectl --context "k3d-$c" apply -f -
+  # Le manifeste peut mettre quelques secondes à être servi après la création du jeton.
+  for i in $(seq 1 30); do
+    code=$(curl -sk --resolve "$(rancher_host):443:$(lb_ip)" -o "/tmp/import-$c.yaml" -w '%{http_code}' "$url" || true)
+    [ "$code" = 200 ] && [ -s "/tmp/import-$c.yaml" ] && break
+    [ "$i" -eq 30 ] && { echo "Manifeste indisponible ($code) : $url"; exit 1; }
+    sleep 10
+  done
+  kubectl --context "k3d-$c" apply -f "/tmp/import-$c.yaml"
   url=""
 done
 
