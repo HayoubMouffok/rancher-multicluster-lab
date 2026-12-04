@@ -22,7 +22,14 @@ for c in "${MANAGED[@]}"; do
   # Identifiant interne du cluster (c-m-xxxx), puis URL du manifeste d'enregistrement.
   for i in $(seq 1 60); do
     id=$(k -n fleet-default get clusters.provisioning.cattle.io "$c" -o jsonpath='{.status.clusterName}' 2>/dev/null || true)
-    [ -n "$id" ] && url=$(k -n "$id" get clusterregistrationtokens.management.cattle.io default-token -o jsonpath='{.status.manifestUrl}' 2>/dev/null || true)
+    if [ -n "$id" ]; then
+      url=$(k -n "$id" get clusterregistrationtokens.management.cattle.io default-token -o jsonpath='{.status.manifestUrl}' 2>/dev/null || true)
+      token=$(k -n "$id" get clusterregistrationtokens.management.cattle.io default-token -o jsonpath='{.status.token}' 2>/dev/null || true)
+      # Les versions récentes de Rancher renvoient l'URL avec un emplacement {token} à compléter.
+      if [[ "$url" == *"{token}"* ]]; then
+        if [ -n "$token" ]; then url=${url//\{token\}/$token}; else url=""; fi
+      fi
+    fi
     [ -n "${url:-}" ] && break
     [ "$i" -eq 60 ] && { echo "Pas de jeton d'enregistrement pour $c"; exit 1; }
     sleep 5
