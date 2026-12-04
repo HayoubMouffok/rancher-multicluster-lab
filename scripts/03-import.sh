@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Importe prod-a et prod-b dans Rancher, de façon déclarative (objets Kubernetes, sans clic ni appel d'API).
 set -euo pipefail
+# shellcheck source=env.sh
 source "$(dirname "$0")/env.sh"
 k() { kubectl --context k3d-rancher "$@"; }
 

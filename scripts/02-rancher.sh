@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installe cert-manager puis Rancher sur le cluster de gestion.
 set -euo pipefail
+# shellcheck source=env.sh
 source "$(dirname "$0")/env.sh"
 k() { kubectl --context k3d-rancher "$@"; }
 HOST=$(rancher_host)

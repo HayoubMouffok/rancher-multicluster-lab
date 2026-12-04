@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Déploie l'application sur tous les clusters "env=prod" avec Fleet (GitOps intégré à Rancher).
 set -euo pipefail
+# shellcheck source=env.sh
 source "$(dirname "$0")/env.sh"
 REV="${GITHUB_SHA:-main}"
 

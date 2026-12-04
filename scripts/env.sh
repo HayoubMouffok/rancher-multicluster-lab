@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # Variables communes du lab
 NET=lab
 MANAGED=(prod-a prod-b)

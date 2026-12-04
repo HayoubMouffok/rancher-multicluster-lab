@@ -3,6 +3,7 @@
 #   - rancher : cluster de gestion (1 serveur + 1 agent)
 #   - prod-a et prod-b : clusters gérés (1 serveur + 2 agents chacun)
 set -euo pipefail
+# shellcheck source=env.sh
 source "$(dirname "$0")/env.sh"
 
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET"

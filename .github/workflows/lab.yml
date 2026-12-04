@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -x scripts/*.sh
+      - run: shellcheck -x -P SCRIPTDIR scripts/*.sh
       - run: pip install --quiet yamllint ansible-lint ansible
       - run: |
           yamllint -d '{extends: relaxed, rules: {line-length: disable}}' fleet ansible .github
