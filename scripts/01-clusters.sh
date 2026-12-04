@@ -21,7 +21,7 @@ echo "K3S_IMAGE=rancher/k3s:${tag}" >> "${GITHUB_ENV:-/dev/null}"
 
 create() { # nom agents
   k3d cluster create "$1" --image "rancher/k3s:${tag}" --network "$NET" \
-    --servers 1 --agents "$2" --wait --timeout 300s
+    --servers 1 --agents "$2" --wait --timeout 600s
 }
 create rancher 1
 for c in "${MANAGED[@]}"; do create "$c" 2; done

@@ -34,6 +34,8 @@ jobs:
       - uses: azure/setup-helm@v4
       - name: Installer k3d, Ansible
         run: |
+          # Plusieurs nœuds k3s sur une même machine : limites inotify relevées (sinon les agents ne s'enregistrent pas).
+          sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=1048576
           curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | TAG=v5.9.0 bash
           pip install --quiet ansible kubernetes
           ansible-galaxy collection install kubernetes.core >/dev/null
