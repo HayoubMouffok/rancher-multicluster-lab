@@ -1,0 +1,73 @@
+name: Lab Rancher multi-clusters
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (shellcheck, yamllint, ansible-lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -x scripts/*.sh
+      - run: pip install --quiet yamllint ansible-lint ansible
+      - run: |
+          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' fleet ansible .github
+      - run: ansible-galaxy collection install kubernetes.core >/dev/null && ansible-lint ansible/
+
+  lab:
+    name: 3 clusters, Rancher, Fleet, maintenance Ansible
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RANCHER_PASSWORD: ${{ github.run_id }}-lab-rancher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Installer k3d, Ansible
+        run: |
+          curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | TAG=v5.9.0 bash
+          pip install --quiet ansible kubernetes
+          ansible-galaxy collection install kubernetes.core >/dev/null
+
+      - name: 1. Créer les clusters
+        run: bash scripts/01-clusters.sh
+      - name: 2. Installer Rancher
+        run: bash scripts/02-rancher.sh
+      - name: 3. Importer les clusters dans Rancher
+        run: bash scripts/03-import.sh
+      - name: 4. Déployer l'application avec Fleet
+        run: bash scripts/04-fleet.sh
+      - name: 5. Maintenance d'un nœud avec Ansible
+        run: |
+          ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
+          kubectl --context k3d-prod-a -n demo get pods -o wide
+
+      - name: Rapport
+        if: always()
+        run: |
+          {
+            echo "## Lab Rancher multi-clusters"
+            echo "Image Kubernetes : \`${K3S_IMAGE:-?}\`"
+            echo
+            echo "| Cluster | Nœuds | Rôle |"
+            echo "|---|---|---|"
+            for c in rancher prod-a prod-b; do
+              n=$(kubectl --context "k3d-$c" get nodes --no-headers 2>/dev/null | wc -l)
+              r=$([ "$c" = rancher ] && echo "gestion (Rancher, Fleet)" || echo "géré, application déployée par Fleet")
+              echo "| $c | $n | $r |"
+            done
+            echo
+            echo '```'
+            kubectl --context k3d-rancher get clusters.management.cattle.io -o custom-columns=ID:.metadata.name,NOM:.spec.displayName,PRET:.status.conditions[?\(@.type==\"Ready\"\)].status 2>/dev/null || true
+            for c in prod-a prod-b; do kubectl --context "k3d-$c" get nodes 2>/dev/null; done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

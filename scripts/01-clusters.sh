@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Crée 3 clusters k3s multi-nœuds (k3d) sur un même réseau Docker :
+#   - rancher : cluster de gestion (1 serveur + 1 agent)
+#   - prod-a et prod-b : clusters gérés (1 serveur + 2 agents chacun)
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+
+docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET"
+
+# Version Kubernetes compatible avec la dernière version stable de Rancher (lue dans le chart).
+helm repo add rancher-stable https://releases.rancher.com/server-charts/stable >/dev/null
+helm repo update >/dev/null
+kv=$(helm show chart rancher-stable/rancher | awk -F': ' '/^kubeVersion/{print $2}')
+max=$(echo "$kv" | grep -oE '<[[:space:]]*1\.[0-9]+' | grep -oE '[0-9]+$' || true)
+minor=$(( ${max:-34} - 1 ))
+tag=$(curl -s "https://hub.docker.com/v2/repositories/rancher/k3s/tags?name=v1.${minor}.&page_size=100" \
+  | jq -r '.results[].name' | grep -E "^v1\.${minor}\.[0-9]+-k3s1$" | sort -V | tail -1)
+echo "Rancher kubeVersion: ${kv:-?} -> image rancher/k3s:${tag}"
+echo "K3S_IMAGE=rancher/k3s:${tag}" >> "${GITHUB_ENV:-/dev/null}"
+
+create() { # nom agents
+  k3d cluster create "$1" --image "rancher/k3s:${tag}" --network "$NET" \
+    --servers 1 --agents "$2" --wait --timeout 300s
+}
+create rancher 1
+for c in "${MANAGED[@]}"; do create "$c" 2; done
+
+for c in rancher "${MANAGED[@]}"; do
+  kubectl --context "k3d-$c" wait --for=condition=Ready nodes --all --timeout=180s
+done
+k3d cluster list

@@ -1,0 +1,46 @@
+# Maintenance d'un nœud sans interruption de service :
+# vidage (drain) en respectant le PodDisruptionBudget, vérification, puis remise en service.
+# Usage : ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
+- name: Maintenance d'un nœud Kubernetes
+  hosts: localhost
+  gather_facts: false
+  vars:
+    app_namespace: demo
+    app_name: web
+  tasks:
+    - name: Vider le nœud (les pods sont replanifiés ailleurs, PDB respecté)
+      kubernetes.core.k8s_drain:
+        context: "{{ context }}"
+        name: "{{ node }}"
+        state: drain
+        delete_options:
+          ignore_daemonsets: true
+          delete_emptydir_data: true
+          wait_timeout: 300
+
+    - name: Vérifier que l'application reste disponible pendant la maintenance
+      kubernetes.core.k8s_info:
+        context: "{{ context }}"
+        kind: Deployment
+        namespace: "{{ app_namespace }}"
+        name: "{{ app_name }}"
+      register: dep
+      until: dep.resources[0].status.availableReplicas | default(0) >= 3
+      retries: 30
+      delay: 10
+
+    - name: Aucun pod de l'application ne doit rester sur le nœud en maintenance
+      kubernetes.core.k8s_info:
+        context: "{{ context }}"
+        kind: Pod
+        namespace: "{{ app_namespace }}"
+        label_selectors: ["app={{ app_name }}"]
+        field_selectors: ["spec.nodeName={{ node }}"]
+      register: pods_on_node
+      failed_when: pods_on_node.resources | length > 0
+
+    - name: Remettre le nœud en service
+      kubernetes.core.k8s_drain:
+        context: "{{ context }}"
+        name: "{{ node }}"
+        state: uncordon
