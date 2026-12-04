@@ -18,33 +18,41 @@ spec: {}
 EOF
 done
 
+# Jeton d'API Rancher (compte admin du lab) : sert à récupérer l'URL complète du manifeste d'enregistrement.
+H=$(rancher_host); R=(--resolve "$H:443:$(lb_ip)")
+api_token=$(curl -sk "${R[@]}" -H 'Content-Type: application/json' -X POST "https://$H/v3-public/localProviders/local?action=login" \
+  -d "{\"username\":\"admin\",\"password\":\"$RANCHER_PASSWORD\"}" | jq -r '.token // empty')
+[ -n "$api_token" ] || { echo "Connexion à l'API Rancher impossible"; exit 1; }
+
 for c in "${MANAGED[@]}"; do
-  # Identifiant interne du cluster (c-m-xxxx), puis URL du manifeste d'enregistrement.
+  url=""
   for i in $(seq 1 60); do
     id=$(k -n fleet-default get clusters.provisioning.cattle.io "$c" -o jsonpath='{.status.clusterName}' 2>/dev/null || true)
     if [ -n "$id" ]; then
-      url=$(k -n "$id" get clusterregistrationtokens.management.cattle.io default-token -o jsonpath='{.status.manifestUrl}' 2>/dev/null || true)
-      token=$(k -n "$id" get clusterregistrationtokens.management.cattle.io default-token -o jsonpath='{.status.token}' 2>/dev/null || true)
-      # Les versions récentes de Rancher renvoient l'URL avec un emplacement {token} à compléter.
+      reg=$(curl -sk "${R[@]}" -H "Authorization: Bearer $api_token" "https://$H/v3/clusterregistrationtokens?clusterId=$id")
+      url=$(echo "$reg" | jq -r '[.data[] | .manifestUrl // empty][0] // empty')
+      token=$(echo "$reg" | jq -r '[.data[] | .token // empty][0] // empty')
+      # Selon la version, l'URL contient un emplacement {token} à compléter.
       if [[ "$url" == *"{token}"* ]]; then
         if [ -n "$token" ]; then url=${url//\{token\}/$token}; else url=""; fi
       fi
     fi
-    [ -n "${url:-}" ] && break
-    [ "$i" -eq 60 ] && { echo "Pas de jeton d'enregistrement pour $c"; exit 1; }
+    [ -n "$url" ] && break
+    if [ "$i" -eq 60 ]; then
+      echo "Pas de jeton d'enregistrement pour $c"; echo "$reg" | jq '.data[] | del(.links, .actions)' || true
+      k -n "$id" get clusterregistrationtokens.management.cattle.io -o yaml || true
+      exit 1
+    fi
     sleep 5
   done
   echo "$c -> $id"
-  # Certificat auto-signé du lab : -k, comme la commande "insecure" proposée par Rancher.
-  # Le manifeste peut mettre quelques secondes à être servi après la création du jeton.
   for i in $(seq 1 30); do
-    code=$(curl -sk --resolve "$(rancher_host):443:$(lb_ip)" -o "/tmp/import-$c.yaml" -w '%{http_code}' "$url" || true)
+    code=$(curl -sk "${R[@]}" -o "/tmp/import-$c.yaml" -w '%{http_code}' "$url" || true)
     [ "$code" = 200 ] && [ -s "/tmp/import-$c.yaml" ] && break
-    [ "$i" -eq 30 ] && { echo "Manifeste indisponible ($code) : $url"; exit 1; }
+    [ "$i" -eq 30 ] && { echo "Manifeste indisponible ($code)"; exit 1; }
     sleep 10
   done
   kubectl --context "k3d-$c" apply -f "/tmp/import-$c.yaml"
-  url=""
 done
 
 echo "Attente : clusters importés et connectés"
