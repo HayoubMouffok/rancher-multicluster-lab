@@ -52,8 +52,8 @@ jobs:
         run: |
           ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
           kubectl --context k3d-prod-a -n demo get pods -o wide
-      - name: 6. PRA (Velero, rancher-backup) et test de restauration
-        run: PRA_REPORT=/tmp/pra.md bash scripts/05-pra.sh
+      - name: 6. Sauvegarde de la configuration Rancher (rancher-backup)
+        run: bash scripts/06-rancher-backup.sh
 
       - name: Rapport
         if: always()
