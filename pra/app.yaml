@@ -1,0 +1,59 @@
+# Application avec données persistantes, sauvegardée et restaurée par Velero (PRA).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pra
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: donnees
+  namespace: pra
+  annotations:
+    volumeType: local   # volume « local » (et non hostPath) : supporté par la sauvegarde de fichiers Velero
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registre
+  namespace: pra
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: registre}
+  template:
+    metadata:
+      labels: {app: registre}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: registre
+          image: busybox:1.37
+          command: ["sh", "-c", "touch /data/registre.txt && sleep infinity"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          readinessProbe:
+            exec: {command: ["test", "-f", "/data/registre.txt"]}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: donnees, mountPath: /data}
+      volumes:
+        - name: donnees
+          persistentVolumeClaim: {claimName: donnees}

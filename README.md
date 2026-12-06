@@ -28,6 +28,7 @@ Lab d'exploitation **Kubernetes multi-clusters avec Rancher**, entièrement auto
 | `scripts/03-import.sh` | Importe `prod-a` et `prod-b`, attend qu'ils soient connectés |
 | `scripts/04-fleet.sh` | Déploie l'application via Fleet et vérifie le déploiement sur chaque cluster |
 | `ansible/node-maintenance.yml` | Maintenance d'un nœud sans interruption de service |
+| `scripts/05-pra.sh` | PRA : Velero (S3 MinIO), snapshot etcd, rancher-backup ; sinistre simulé, restauration, RTO/RPO mesurés ([runbook](docs/PRA.md)) |
 
 L'application (`fleet/demo-app`) est durcie : non root, système de fichiers en lecture seule, Pod Security « restricted », sondes de santé, 3 réplicas répartis sur les nœuds.
 
@@ -40,10 +41,11 @@ export RANCHER_PASSWORD='un-mot-de-passe-long'
 bash scripts/01-clusters.sh && bash scripts/02-rancher.sh
 bash scripts/03-import.sh && bash scripts/04-fleet.sh
 ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
+bash scripts/05-pra.sh
 ```
 
 Interface Rancher : `https://k3d-rancher-serverlb` (ajouter ce nom avec l'IP du load balancer dans `/etc/hosts`).
 
 ## Limites
 
-Lab local : certificat auto-signé, clusters k3d sur une seule machine. En production : certificat reconnu, Rancher en haute disponibilité (3 réplicas), clusters sur des machines distinctes, sauvegardes (rancher-backup) et montées de version planifiées.
+Lab local : certificat auto-signé, clusters k3d sur une seule machine. En production : certificat reconnu, Rancher en haute disponibilité (3 réplicas), clusters sur des machines distinctes, stockage de sauvegarde sur un autre site, montées de version planifiées.

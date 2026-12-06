@@ -19,11 +19,11 @@ jobs:
       - run: shellcheck -x -P SCRIPTDIR scripts/*.sh
       - run: pip install --quiet yamllint ansible-lint ansible
       - run: |
-          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' fleet ansible .github
+          yamllint -d '{extends: relaxed, rules: {line-length: disable}}' fleet ansible pra .github
       - run: ansible-galaxy collection install kubernetes.core >/dev/null && ansible-lint ansible/
 
   lab:
-    name: 3 clusters, Rancher, Fleet, maintenance Ansible
+    name: 3 clusters, Rancher, Fleet, maintenance Ansible, PRA
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -52,6 +52,8 @@ jobs:
         run: |
           ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
           kubectl --context k3d-prod-a -n demo get pods -o wide
+      - name: 6. PRA (Velero, etcd, rancher-backup) et test de restauration
+        run: PRA_REPORT=/tmp/pra.md bash scripts/05-pra.sh
 
       - name: Rapport
         if: always()
@@ -72,4 +74,7 @@ jobs:
             kubectl --context k3d-rancher get clusters.management.cattle.io -o custom-columns=ID:.metadata.name,NOM:.spec.displayName,PRET:.status.conditions[?\(@.type==\"Ready\"\)].status 2>/dev/null || true
             for c in prod-a prod-b; do kubectl --context "k3d-$c" get nodes 2>/dev/null; done
             echo '```'
+            echo
+            echo "### PRA : test de restauration"
+            cat /tmp/pra.md 2>/dev/null || echo "non exécuté"
           } >> "$GITHUB_STEP_SUMMARY"
