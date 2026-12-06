@@ -12,7 +12,6 @@
 | Élément | Outil | Fréquence | Stockage |
 |---|---|---|---|
 | Ressources Kubernetes et volumes des applications | Velero (sauvegarde de fichiers kopia via le node-agent) | 15 min, conservé 7 jours | S3 (SeaweedFS) hors des clusters |
-| État du cluster prod-a (etcd) | Snapshots etcd de k3s | 6 h, 8 conservés | Nœud serveur (`/var/lib/rancher/k3s/server/db/snapshots`) |
 | Configuration Rancher (utilisateurs, clusters, projets) | rancher-backup | À la demande | Volume persistant |
 | Manifestes des applications | Git (Fleet) | À chaque commit | GitHub |
 
@@ -42,8 +41,7 @@ Contrôle : comparer l'empreinte des données avec celle relevée avant le sinis
 2. Restaurer les namespaces applicatifs depuis la dernière sauvegarde Velero.
 3. Réimporter le cluster dans Rancher ; Fleet redéploie les applications.
 
-Alternative si les nœuds sont intacts mais etcd corrompu :
-`k3s server --cluster-reset --cluster-reset-restore-path=<snapshot>`, puis redémarrage de k3s.
+En production (k3s avec etcd embarqué), des snapshots etcd planifiés (`--etcd-snapshot-schedule-cron`) permettraient aussi de restaurer l'état complet du cluster ; les clusters du lab utilisent SQLite, donc ce point n'est pas couvert.
 
 ### Perte du serveur Rancher (non testé en CI)
 

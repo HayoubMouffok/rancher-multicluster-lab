@@ -3,8 +3,7 @@
 #   1. Stockage objet S3 hors clusters (SeaweedFS, conteneur à part sur le réseau du lab)
 #   2. Velero sur prod-a : sauvegarde des ressources et des volumes (kopia), planification
 #   3. Sinistre simulé (namespace supprimé), restauration, vérification des données, RTO/RPO mesurés
-#   4. Snapshot etcd de prod-a
-#   5. rancher-backup : sauvegarde de la configuration Rancher
+#   4. rancher-backup : sauvegarde de la configuration Rancher
 set -euo pipefail
 # shellcheck source=env.sh
 source "$(dirname "$0")/env.sh"
@@ -126,12 +125,7 @@ if k -n pra exec "$(pod)" -- grep -q commande-apres-sauvegarde /data/registre.tx
 fi
 echo "Restauration OK : $lignes lignes, empreinte identique ($apres), RTO ${rto}s"
 
-# --- 4. Snapshot etcd de prod-a ---
-docker exec k3d-prod-a-server-0 k3s etcd-snapshot save --name pra >/dev/null
-snap=$(docker exec k3d-prod-a-server-0 k3s etcd-snapshot ls 2>/dev/null | awk '/^pra/{print $1; exit}')
-echo "Snapshot etcd : $snap"
-
-# --- 5. rancher-backup (configuration Rancher) ---
+# --- 4. rancher-backup (configuration Rancher) ---
 helm repo add rancher-charts https://charts.rancher.io >/dev/null && helm repo update >/dev/null
 helm upgrade --install rancher-backup-crd rancher-charts/rancher-backup-crd --kube-context k3d-rancher \
   -n cattle-resources-system --create-namespace --wait
@@ -161,5 +155,4 @@ report "| RTO mesuré (restauration lancée -> application prête, données vér
 report "| Données restaurées | ${lignes} lignes, empreinte MD5 identique |"
 report "| Écriture faite ${perte} s après la sauvegarde | perdue, comme attendu (RPO) |"
 report "| RPO cible (Schedule Velero) | 15 min |"
-report "| Snapshot etcd prod-a | \`${snap}\` (+ automatique toutes les 6 h, 8 conservés) |"
 report "| rancher-backup | \`${fichier}\` |"

@@ -26,10 +26,7 @@ create() { # nom agents [options k3d]
 }
 # Le load balancer du cluster rancher doit exposer le port 443 (ingress de Rancher).
 create rancher 1 -p "8443:443@loadbalancer"
-# prod-a : etcd embarqué (au lieu de SQLite) pour les snapshots etcd du PRA, toutes les 6 h.
-create prod-a 2 --k3s-arg "--cluster-init@server:0" \
-  --k3s-arg "--etcd-snapshot-schedule-cron=0 */6 * * *@server:0" --k3s-arg "--etcd-snapshot-retention=8@server:0"
-create prod-b 2
+for c in "${MANAGED[@]}"; do create "$c" 2; done
 
 for c in rancher "${MANAGED[@]}"; do
   kubectl --context "k3d-$c" wait --for=condition=Ready nodes --all --timeout=180s

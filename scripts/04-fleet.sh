@@ -12,7 +12,13 @@ for c in "${MANAGED[@]}"; do
     kubectl --context "k3d-$c" -n cattle-system get deploy/rancher-webhook >/dev/null 2>&1 && break
     sleep 10
   done
-  kubectl --context "k3d-$c" -n cattle-system rollout status deploy/rancher-webhook --timeout=10m
+  kubectl --context "k3d-$c" -n cattle-system rollout status deploy/rancher-webhook --timeout=10m || {
+    echo "Webhook non prêt sur $c :"
+    kubectl --context "k3d-$c" -n cattle-system get pods -o wide
+    kubectl --context "k3d-$c" -n cattle-system describe pods -l app=rancher-webhook | tail -30
+    kubectl --context "k3d-$c" -n cattle-system logs -l app=rancher-webhook --tail=30 || true
+    kubectl --context "k3d-$c" top nodes 2>/dev/null || true
+    exit 1; }
 done
 
 cat <<EOF | kubectl --context k3d-rancher apply -f -
