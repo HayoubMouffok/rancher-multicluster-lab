@@ -28,7 +28,7 @@ Lab d'exploitation **Kubernetes multi-clusters avec Rancher**, entièrement auto
 | `scripts/03-import.sh` | Importe `prod-a` et `prod-b`, attend qu'ils soient connectés |
 | `scripts/04-fleet.sh` | Déploie l'application via Fleet et vérifie le déploiement sur chaque cluster |
 | `ansible/node-maintenance.yml` | Maintenance d'un nœud sans interruption de service |
-| `scripts/05-pra.sh` | PRA : Velero (S3 MinIO), snapshot etcd, rancher-backup ; sinistre simulé, restauration, RTO/RPO mesurés ([runbook](docs/PRA.md)) |
+| `scripts/05-pra.sh` | PRA : Velero (S3 SeaweedFS), snapshot etcd, rancher-backup ; sinistre simulé, restauration, RTO/RPO mesurés ([runbook](docs/PRA.md)) |
 
 L'application (`fleet/demo-app`) est durcie : non root, système de fichiers en lecture seule, Pod Security « restricted », sondes de santé, 3 réplicas répartis sur les nœuds.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PRA : sauvegarde et restauration testées.
-#   1. Stockage objet S3 hors clusters (MinIO, conteneur à part sur le réseau du lab)
+#   1. Stockage objet S3 hors clusters (SeaweedFS, conteneur à part sur le réseau du lab)
 #   2. Velero sur prod-a : sauvegarde des ressources et des volumes (kopia), planification
 #   3. Sinistre simulé (namespace supprimé), restauration, vérification des données, RTO/RPO mesurés
 #   4. Snapshot etcd de prod-a
@@ -19,15 +19,23 @@ wait_phase() { # ctx ressource nom phase timeout
   done
 }
 
-# --- 1. Stockage S3 hors clusters ---
-S3_USER=velero S3_PASS=$(openssl rand -hex 16)
-docker rm -f minio >/dev/null 2>&1 || true
-docker run -d --name minio --network "$NET" -e MINIO_ROOT_USER="$S3_USER" -e MINIO_ROOT_PASSWORD="$S3_PASS" \
-  minio/minio server /data >/dev/null
-until docker run --rm --network "$NET" --entrypoint sh minio/mc -c \
-  "mc alias set s3 http://minio:9000 $S3_USER $S3_PASS >/dev/null && mc mb -p s3/velero >/dev/null"; do sleep 3; done
-S3_URL="http://$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" minio):9000"
-echo "MinIO : $S3_URL"
+# --- 1. Stockage S3 hors clusters (SeaweedFS, conteneur à part) ---
+S3_USER=velero
+S3_PASS=$(openssl rand -hex 16)
+S3_CONF=$(mktemp -d)
+cat > "$S3_CONF/s3.json" <<JSON
+{"identities":[{"name":"velero","credentials":[{"accessKey":"$S3_USER","secretKey":"$S3_PASS"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
+JSON
+chmod 644 "$S3_CONF/s3.json"
+docker rm -f s3 >/dev/null 2>&1 || true
+docker run -d --name s3 --network "$NET" -v "$S3_CONF:/conf:ro" chrislusf/seaweedfs \
+  server -dir=/data -s3 -s3.port=8333 -s3.config=/conf/s3.json >/dev/null
+aws_s3() { docker run --rm --network "$NET" -e AWS_ACCESS_KEY_ID="$S3_USER" -e AWS_SECRET_ACCESS_KEY="$S3_PASS" \
+  -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli --endpoint-url http://s3:8333 "$@"; }
+for _ in $(seq 1 40); do aws_s3 s3 mb s3://velero >/dev/null 2>&1 && break; sleep 3; done
+aws_s3 s3 ls | grep -q velero
+S3_URL="http://$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" s3):8333"
+echo "Stockage S3 : $S3_URL"
 
 # --- 2. Velero ---
 helm repo add vmware-tanzu https://vmware-tanzu.github.io/helm-charts >/dev/null && helm repo update >/dev/null
@@ -43,7 +51,7 @@ configuration:
     - name: default
       provider: aws
       bucket: velero
-      config: {region: minio, s3ForcePathStyle: "true", s3Url: "${S3_URL}"}
+      config: {region: us-east-1, s3ForcePathStyle: "true", s3Url: "${S3_URL}"}
   volumeSnapshotLocation: []
   defaultVolumesToFsBackup: true
 credentials:

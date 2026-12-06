@@ -11,7 +11,7 @@
 
 | Élément | Outil | Fréquence | Stockage |
 |---|---|---|---|
-| Ressources Kubernetes et volumes des applications | Velero (sauvegarde de fichiers kopia via le node-agent) | 15 min, conservé 7 jours | S3 (MinIO) hors des clusters |
+| Ressources Kubernetes et volumes des applications | Velero (sauvegarde de fichiers kopia via le node-agent) | 15 min, conservé 7 jours | S3 (SeaweedFS) hors des clusters |
 | État du cluster prod-a (etcd) | Snapshots etcd de k3s | 6 h, 8 conservés | Nœud serveur (`/var/lib/rancher/k3s/server/db/snapshots`) |
 | Configuration Rancher (utilisateurs, clusters, projets) | rancher-backup | À la demande | Volume persistant |
 | Manifestes des applications | Git (Fleet) | À chaque commit | GitHub |
