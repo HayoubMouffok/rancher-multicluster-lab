@@ -41,7 +41,7 @@ export RANCHER_PASSWORD='un-mot-de-passe-long'
 bash scripts/01-clusters.sh && bash scripts/02-rancher.sh
 bash scripts/03-import.sh && bash scripts/04-fleet.sh
 ansible-playbook ansible/node-maintenance.yml -e context=k3d-prod-a -e node=k3d-prod-a-agent-0
-bash scripts/05-pra.sh
+bash scripts/05-pra.sh && bash scripts/06-rancher-backup.sh
 ```
 
 Interface Rancher : `https://k3d-rancher-serverlb` (ajouter ce nom avec l'IP du load balancer dans `/etc/hosts`).
