@@ -43,6 +43,13 @@ for c in "${MANAGED[@]}"; do
   for i in $(seq 1 90); do
     kubectl --context "k3d-$c" -n demo get deploy/web >/dev/null 2>&1 && break
     [ "$i" -eq 90 ] && { kubectl --context k3d-rancher -n fleet-default get gitrepo,bundles -o wide; exit 1; }
+    # Si le webhook Rancher du cluster a redémarré pendant le déploiement, Fleet reste en erreur :
+    # attendre le webhook puis forcer une nouvelle synchronisation (toutes les 2 min).
+    if [ $((i % 12)) -eq 0 ]; then
+      kubectl --context "k3d-$c" -n cattle-system rollout status deploy/rancher-webhook --timeout=3m || true
+      kubectl --context k3d-rancher -n fleet-default patch gitrepo demo-app --type merge \
+        -p "{\"spec\":{\"forceSyncGeneration\":$i}}"
+    fi
     sleep 10
   done
   kubectl --context "k3d-$c" -n demo rollout status deploy/web --timeout=5m
