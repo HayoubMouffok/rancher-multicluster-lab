@@ -12,6 +12,9 @@ for c in "${MANAGED[@]}"; do
     kubectl --context "k3d-$c" -n cattle-system get deploy/rancher-webhook >/dev/null 2>&1 && break
     sleep 10
   done
+  # Le certificat du webhook est créé par l'agent Rancher : s'il manque après 5 min, redémarrer l'agent.
+  kubectl --context "k3d-$c" -n cattle-system rollout status deploy/rancher-webhook --timeout=5m \
+    || kubectl --context "k3d-$c" -n cattle-system rollout restart deploy/cattle-cluster-agent
   kubectl --context "k3d-$c" -n cattle-system rollout status deploy/rancher-webhook --timeout=10m || {
     echo "Webhook non prêt sur $c :"
     kubectl --context "k3d-$c" -n cattle-system get pods -o wide

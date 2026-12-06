@@ -3,7 +3,7 @@
 #   1. Stockage objet S3 hors clusters (SeaweedFS, conteneur à part sur le réseau du lab)
 #   2. Velero sur prod-a : sauvegarde des ressources et des volumes (kopia), planification
 #   3. Sinistre simulé (namespace supprimé), restauration, vérification des données, RTO/RPO mesurés
-#   4. rancher-backup : sauvegarde de la configuration Rancher
+#   4. Snapshot etcd de prod-a (la configuration Rancher : scripts/06-rancher-backup.sh)
 set -euo pipefail
 # shellcheck source=env.sh
 source "$(dirname "$0")/env.sh"
@@ -125,28 +125,11 @@ if k -n pra exec "$(pod)" -- grep -q commande-apres-sauvegarde /data/registre.tx
 fi
 echo "Restauration OK : $lignes lignes, empreinte identique ($apres), RTO ${rto}s"
 
-# --- 4. rancher-backup (configuration Rancher) ---
-helm repo add rancher-charts https://charts.rancher.io >/dev/null && helm repo update >/dev/null
-helm upgrade --install rancher-backup-crd rancher-charts/rancher-backup-crd --kube-context k3d-rancher \
-  -n cattle-resources-system --create-namespace --wait
-helm upgrade --install rancher-backup rancher-charts/rancher-backup --kube-context k3d-rancher \
-  -n cattle-resources-system --set persistence.enabled=true --set persistence.storageClass=local-path --wait --timeout 10m
-rs=$(kubectl --context k3d-rancher get resourcesets -o name | sed 's#.*/##' | grep -m1 basic \
-  || kubectl --context k3d-rancher get resourcesets -o name | sed 's#.*/##' | head -1)
-kubectl --context k3d-rancher apply -f - <<YAML
-apiVersion: resources.cattle.io/v1
-kind: Backup
-metadata: {name: rancher-pra}
-spec: {resourceSetName: ${rs}}
-YAML
-end=$((SECONDS + 600))
-until kubectl --context k3d-rancher get backups.resources.cattle.io rancher-pra \
-  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null | grep -q True; do
-  [ $SECONDS -lt $end ] || { kubectl --context k3d-rancher get backups.resources.cattle.io rancher-pra -o yaml; exit 1; }
-  sleep 5
-done
-fichier=$(kubectl --context k3d-rancher get backups.resources.cattle.io rancher-pra -o jsonpath='{.status.filename}')
-echo "rancher-backup : $fichier"
+# --- 4. Snapshot etcd de prod-a (en plus des snapshots automatiques toutes les 6 h) ---
+docker exec k3d-prod-a-server-0 k3s etcd-snapshot save --name pra >/dev/null
+snap=$(docker exec k3d-prod-a-server-0 k3s etcd-snapshot ls 2>/dev/null | awk '/^pra/{print $1; exit}')
+[ -n "$snap" ] || { echo "ECHEC : snapshot etcd absent"; exit 1; }
+echo "Snapshot etcd : $snap"
 
 report "| Mesure | Résultat |"
 report "|---|---|"
@@ -155,4 +138,4 @@ report "| RTO mesuré (restauration lancée -> application prête, données vér
 report "| Données restaurées | ${lignes} lignes, empreinte MD5 identique |"
 report "| Écriture faite ${perte} s après la sauvegarde | perdue, comme attendu (RPO) |"
 report "| RPO cible (Schedule Velero) | 15 min |"
-report "| rancher-backup | \`${fichier}\` |"
+report "| Snapshot etcd prod-a | \`${snap}\` (+ automatiques toutes les 6 h, 8 conservés) |"
