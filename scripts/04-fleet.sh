@@ -5,6 +5,16 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 REV="${GITHUB_SHA:-main}"
 
+# Le webhook Rancher installé sur chaque cluster géré valide la création des namespaces :
+# attendre qu'il soit prêt, sinon Fleet échoue (« failed calling webhook »).
+for c in "${MANAGED[@]}"; do
+  for _ in $(seq 1 60); do
+    kubectl --context "k3d-$c" -n cattle-system get deploy/rancher-webhook >/dev/null 2>&1 && break
+    sleep 10
+  done
+  kubectl --context "k3d-$c" -n cattle-system rollout status deploy/rancher-webhook --timeout=10m
+done
+
 cat <<EOF | kubectl --context k3d-rancher apply -f -
 apiVersion: fleet.cattle.io/v1alpha1
 kind: GitRepo
