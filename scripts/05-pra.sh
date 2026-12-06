@@ -26,14 +26,14 @@ S3_CONF=$(mktemp -d)
 cat > "$S3_CONF/s3.json" <<JSON
 {"identities":[{"name":"velero","credentials":[{"accessKey":"$S3_USER","secretKey":"$S3_PASS"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
 JSON
-chmod 644 "$S3_CONF/s3.json"
+chmod 755 "$S3_CONF" && chmod 644 "$S3_CONF/s3.json"  # lisible par l'utilisateur non root du conteneur
 docker rm -f s3 >/dev/null 2>&1 || true
 docker run -d --name s3 --network "$NET" -v "$S3_CONF:/conf:ro" chrislusf/seaweedfs \
-  server -dir=/data -s3 -s3.port=8333 -s3.config=/conf/s3.json >/dev/null
+  server -dir=/tmp -s3 -s3.port=8333 -s3.config=/conf/s3.json >/dev/null
 aws_s3() { docker run --rm --network "$NET" -e AWS_ACCESS_KEY_ID="$S3_USER" -e AWS_SECRET_ACCESS_KEY="$S3_PASS" \
   -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli --endpoint-url http://s3:8333 "$@"; }
 for _ in $(seq 1 40); do aws_s3 s3 mb s3://velero >/dev/null 2>&1 && break; sleep 3; done
-aws_s3 s3 ls | grep -q velero
+aws_s3 s3 ls | grep -q velero || { docker logs --tail 50 s3; exit 1; }
 S3_URL="http://$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" s3):8333"
 echo "Stockage S3 : $S3_URL"
 
